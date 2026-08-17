@@ -1,0 +1,60 @@
+#!/bin/sh
+# bailiff-docker — run the bailiff container as if it were a local binary.
+#
+#   bailiff-docker claude            # supervised session in the current project
+#   bailiff-docker audit verify
+#   bailiff-docker hub               # web hub at http://localhost:8420
+#
+# The current directory mounts at /workspace. Agent credential dirs
+# (~/.claude, ~/.gemini, ~/.codex) mount in when they exist, and common
+# API-key env vars pass through when set, so host logins just work.
+# Override the image with BAILIFF_IMAGE (e.g. to pin a version).
+#
+# Note for Linux hosts: the container runs as root, so files the agent
+# creates in the workspace are root-owned; `chown -R $USER .` fixes up.
+# Docker Desktop on macOS maps ownership automatically.
+set -eu
+
+IMAGE="${BAILIFF_IMAGE:-ghcr.io/jonathan-beltran/bailiff:latest}"
+
+# "$@" holds the bailiff command; docker flags are prepended below, so
+# each block pushes flags in front of what's already assembled.
+
+# `bailiff hub` serves a web UI — publish its port and bind beyond the
+# container's loopback so the host browser can reach it. (`hub sync` is a
+# one-shot push, no server, so it's excluded.)
+if [ "${1:-}" = "hub" ] && [ "${2:-}" != "sync" ]; then
+  set -- "$@" --addr 0.0.0.0:8420
+  set -- -p 127.0.0.1:8420:8420 "$IMAGE" "$@"
+else
+  set -- "$IMAGE" "$@"
+fi
+
+# API keys and AWS config (for the Bedrock judge) pass through when set on
+# the host; `-e VAR` without a value is a no-op for vars unset on the host.
+for var in ANTHROPIC_API_KEY GEMINI_API_KEY GOOGLE_API_KEY OPENAI_API_KEY \
+           AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_SESSION_TOKEN \
+           AWS_REGION AWS_DEFAULT_REGION AWS_PROFILE; do
+  set -- -e "$var" "$@"
+done
+
+# agent credential dirs, mounted only when present on the host
+for dir in .claude .gemini .codex; do
+  if [ -d "$HOME/$dir" ]; then
+    set -- -v "$HOME/$dir:/root/$dir" "$@"
+  fi
+done
+if [ -d "$HOME/.aws" ]; then
+  set -- -v "$HOME/.aws:/root/.aws:ro" "$@"
+fi
+# git identity for commits the agent makes
+if [ -f "$HOME/.gitconfig" ]; then
+  set -- -v "$HOME/.gitconfig:/root/.gitconfig:ro" "$@"
+fi
+
+# allocate a TTY only when we have one, so piped/headless use works
+if [ -t 0 ] && [ -t 1 ]; then
+  set -- -t "$@"
+fi
+
+exec docker run -i --rm -v "$PWD:/workspace" "$@"

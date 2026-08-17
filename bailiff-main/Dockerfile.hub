@@ -1,0 +1,28 @@
+# syntax=docker/dockerfile:1
+
+# bailiff-hub in a container: the fleet-side audit hub — receives trail
+# pushes from bailiff CLIs, re-verifies chains on ingest, anchors heads,
+# serves the fleet UI. Pure Go, no CGO, file-backed storage on one volume.
+#
+#   docker build -f Dockerfile.hub -t bailiff-hub .
+#   docker run -d -p 8421:8421 -v hubdata:/data -e BAILIFF_HUB_TOKEN=... bailiff-hub
+#
+# Viewer access control belongs in front of this container (internal ALB
+# with OIDC, the enclave's reverse proxy); the token guards pushes only.
+# See docs/HUB.md.
+
+# pinned patch version: the FIPS build must be reproducible down to the
+# toolchain that selects the validated crypto module (see docs/FIPS.md)
+FROM golang:1.26.4-bookworm AS build
+ENV GOFIPS140=v1.0.0
+WORKDIR /src
+COPY bailiff-cli/go.mod bailiff-cli/go.sum ./
+RUN go mod download
+COPY bailiff-cli/ ./
+RUN CGO_ENABLED=0 go build -o /out/bailiff-hub ./hubserver
+
+FROM gcr.io/distroless/static-debian12
+COPY --from=build /out/bailiff-hub /bailiff-hub
+VOLUME /data
+EXPOSE 8421
+ENTRYPOINT ["/bailiff-hub", "--addr", "0.0.0.0:8421", "--data", "/data"]

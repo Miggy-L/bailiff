@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bailiff Hub — Fleet</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --page:           #f9f9f7;
+    --surface:        #fcfcfb;
+    --ink:            #0b0b0b;
+    --ink-secondary:  #52514e;
+    --ink-muted:      #898781;
+    --hairline:       #e1e0d9;
+    --border:         rgba(11, 11, 11, 0.10);
+    --status-good:    #0ca30c;
+    --status-warning: #fab219;
+    --status-serious: #ec835a;
+    --status-critical:#d03b3b;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --page:           #0d0d0d;
+      --surface:        #1a1a19;
+      --ink:            #ffffff;
+      --ink-secondary:  #c3c2b7;
+      --ink-muted:      #898781;
+      --hairline:       #2c2c2a;
+      --border:         rgba(255, 255, 255, 0.10);
+    }
+  }
+  * { box-sizing: border-box; margin: 0; }
+  body {
+    font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif;
+    background: var(--page);
+    color: var(--ink);
+    padding: 0 24px 48px;
+  }
+  header {
+    display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap;
+    padding: 20px 0 16px;
+  }
+  header h1 { font-size: 20px; font-weight: 650; }
+  header .sub { color: var(--ink-secondary); }
+  header .spacer { flex: 1; }
+  header .stamp { color: var(--ink-muted); font-size: 13px; }
+  button.refresh {
+    font: inherit; font-size: 13px; color: var(--ink-secondary);
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 6px; padding: 4px 12px; cursor: pointer;
+  }
+  button.refresh:hover { border-color: var(--ink-muted); }
+
+  .badge { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--ink-secondary); white-space: nowrap; }
+  .badge .dot { width: 8px; height: 8px; border-radius: 50%; flex: none; }
+  .badge.neutral .dot { background: var(--ink-muted); }
+  .badge.good .dot { background: var(--status-good); }
+  .badge.warning .dot { background: var(--status-warning); }
+  .badge.serious .dot { background: var(--status-serious); }
+  .badge.critical .dot { background: var(--status-critical); }
+  .badge.critical { color: var(--status-critical); font-weight: 600; }
+
+  .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-bottom: 24px; }
+  .tile { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; }
+  .tile .value { font-size: 28px; font-weight: 650; }
+  .tile .label { font-size: 13px; color: var(--ink-secondary); margin-top: 2px; }
+
+  table { width: 100%; border-collapse: collapse; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
+  .table-wrap { overflow-x: auto; }
+  th, td { text-align: left; padding: 9px 14px; border-bottom: 1px solid var(--hairline); vertical-align: top; }
+  tr:last-child td { border-bottom: none; }
+  th { font-size: 12px; font-weight: 600; color: var(--ink-muted); text-transform: uppercase; letter-spacing: 0.04em; }
+  td.num { font-variant-numeric: tabular-nums; }
+  .muted { color: var(--ink-muted); }
+  td a { color: inherit; font-weight: 600; text-decoration: none; }
+  td a:hover { text-decoration: underline; }
+  .empty { color: var(--ink-muted); padding: 32px 0; text-align: center; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Bailiff Hub</h1>
+  <span class="sub">fleet</span>
+  <span class="spacer"></span>
+  <span class="stamp" id="stamp"></span>
+  <button class="refresh" id="refresh">Refresh</button>
+</header>
+
+<div class="tiles" id="tiles"></div>
+<div class="table-wrap" id="projects"></div>
+
+<script>
+"use strict";
+
+const esc = s => String(s ?? "").replace(/[&<>"']/g,
+  c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+
+const when = ts => ts ? new Date(ts).toLocaleString() : "—";
+
+const badge = (status, label) =>
+  `<span class="badge ${status || "neutral"}"><span class="dot"></span>${esc(label)}</span>`;
+
+const tile = (value, label) =>
+  `<div class="tile"><div class="value">${esc(value)}</div><div class="label">${esc(label)}</div></div>`;
+
+// chain state per row: a full-mode trail re-verified on read is the good
+// state; metadata trails are honestly labeled as anchored-but-unverified
+function chainBadge(p) {
+  if (p.mode === "metadata") return badge("warning", "anchored, unverified (metadata)");
+  return p.chain_intact ? badge("good", "chain verified") : badge("critical", "chain BROKEN");
+}
+
+const EGRESS_STATUS = { enforce: "good", offline: "good", off: "neutral" };
+
+function render(s) {
+  const projects = s.projects || [];
+  document.getElementById("stamp").textContent = "as of " + when(s.generated_at);
+
+  const sessions = projects.reduce((n, p) => n + p.sessions, 0);
+  const openViol = projects.reduce((n, p) => n + p.violations_open, 0);
+  const broken = projects.filter(p => p.mode !== "metadata" && !p.chain_intact).length;
+  document.getElementById("tiles").innerHTML =
+    tile(projects.length, "projects") +
+    tile(projects.reduce((n, p) => n + p.engineers, 0), "engineers") +
+    tile(sessions, "sessions") +
+    tile(openViol, "open violations") +
+    tile(broken, "broken chains") +
+    tile(projects.reduce((n, p) => n + p.anchors, 0), "anchored pushes");
+
+  const el = document.getElementById("projects");
+  if (!projects.length) {
+    el.innerHTML = `<div class="empty">No projects yet — configure a "hub" section in a repo's
+      .bailiff/config.json and run <code>bailiff hub sync</code>.</div>`;
+    return;
+  }
+  const rows = projects.map(p => `<tr>
+      <td><a href="/project.html?slug=${encodeURIComponent(p.slug)}">${esc(p.project)}</a></td>
+      <td>${chainBadge(p)}${p.chain_error ? `<div class="muted">${esc(p.chain_error)}</div>` : ""}</td>
+      <td class="num">${p.last_seq}</td>
+      <td class="num">${p.anchors}</td>
+      <td class="num">${p.sessions}</td>
+      <td class="num">${p.engineers}</td>
+      <td class="num">${p.violations_open ? badge("serious", p.violations_open) : "0"}</td>
+      <td>${badge(EGRESS_STATUS[p.egress_mode] || "neutral", "egress: " + (p.egress_mode || "off"))}</td>
+      <td>${esc(p.fips140 || "—")}</td>
+      <td class="muted">${esc(when(p.last_sync))}</td>
+    </tr>`).join("");
+  el.innerHTML = `<table>
+    <thead><tr><th>Project</th><th>Audit chain</th><th>Entries</th><th>Anchors</th>
+    <th>Sessions</th><th>Engineers</th><th>Open violations</th><th>Egress</th>
+    <th>FIPS 140-3</th><th>Last sync</th></tr></thead>
+    <tbody>${rows}</tbody></table>`;
+}
+
+async function load() {
+  const res = await fetch("/api/v1/fleet", { cache: "no-store" });
+  render(await res.json());
+}
+const loadSafely = () => load().catch(err => {
+  document.getElementById("stamp").textContent = "update failed: " + err.message;
+});
+document.getElementById("refresh").addEventListener("click", loadSafely);
+loadSafely();
+setInterval(loadSafely, 15000);
+</script>
+</body>
+</html>

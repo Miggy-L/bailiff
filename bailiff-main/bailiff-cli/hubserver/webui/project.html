@@ -1,0 +1,378 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bailiff Hub — Project</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --page:           #f9f9f7;
+    --surface:        #fcfcfb;
+    --ink:            #0b0b0b;
+    --ink-secondary:  #52514e;
+    --ink-muted:      #898781;
+    --hairline:       #e1e0d9;
+    --border:         rgba(11, 11, 11, 0.10);
+    --status-good:    #0ca30c;
+    --status-warning: #fab219;
+    --status-serious: #ec835a;
+    --status-critical:#d03b3b;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --page:           #0d0d0d;
+      --surface:        #1a1a19;
+      --ink:            #ffffff;
+      --ink-secondary:  #c3c2b7;
+      --ink-muted:      #898781;
+      --hairline:       #2c2c2a;
+      --border:         rgba(255, 255, 255, 0.10);
+    }
+  }
+  * { box-sizing: border-box; margin: 0; }
+  body {
+    font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif;
+    background: var(--page);
+    color: var(--ink);
+    padding: 0 24px 48px;
+  }
+  header {
+    display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap;
+    padding: 20px 0 16px;
+  }
+  header h1 { font-size: 20px; font-weight: 650; }
+  header .project { color: var(--ink-secondary); }
+  header .spacer { flex: 1; }
+  header .stamp { color: var(--ink-muted); font-size: 13px; }
+  button.refresh, a.refresh {
+    font: inherit; font-size: 13px; color: var(--ink-secondary);
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 6px; padding: 4px 12px; cursor: pointer;
+    text-decoration: none;
+  }
+  button.refresh:hover, a.refresh:hover { border-color: var(--ink-muted); }
+
+  .badge { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--ink-secondary); white-space: nowrap; }
+  .badge .dot { width: 8px; height: 8px; border-radius: 50%; flex: none; }
+  .badge.neutral .dot { background: var(--ink-muted); }
+  .badge.good .dot { background: var(--status-good); }
+  .badge.warning .dot { background: var(--status-warning); }
+  .badge.serious .dot { background: var(--status-serious); }
+  .badge.critical .dot { background: var(--status-critical); }
+  .badge.critical { color: var(--status-critical); font-weight: 600; }
+
+  .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-bottom: 24px; }
+  .tile {
+    background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
+    padding: 14px 16px;
+  }
+  .tile .value { font-size: 28px; font-weight: 650; }
+  .tile .label { font-size: 13px; color: var(--ink-secondary); margin-top: 2px; }
+
+  nav.tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--hairline); margin-bottom: 20px; }
+  nav.tabs button {
+    font: inherit; font-size: 14px; padding: 8px 14px; cursor: pointer;
+    background: none; border: none; border-bottom: 2px solid transparent;
+    color: var(--ink-secondary);
+  }
+  nav.tabs button.active { color: var(--ink); border-bottom-color: var(--ink); font-weight: 600; }
+
+  section.panel { display: none; }
+  section.panel.active { display: block; }
+
+  table { width: 100%; border-collapse: collapse; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
+  .table-wrap { overflow-x: auto; }
+  th, td { text-align: left; padding: 9px 14px; border-bottom: 1px solid var(--hairline); vertical-align: top; }
+  tr:last-child td { border-bottom: none; }
+  th { font-size: 12px; font-weight: 600; color: var(--ink-muted); text-transform: uppercase; letter-spacing: 0.04em; }
+  td.num { font-variant-numeric: tabular-nums; }
+  td .muted, .muted { color: var(--ink-muted); }
+  td .secondary { color: var(--ink-secondary); }
+  td.detail { max-width: 420px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; color: var(--ink-secondary); }
+  td.note { max-width: 480px; min-width: 220px; font-size: 13px; color: var(--ink-secondary); overflow-wrap: break-word; }
+  tr.expandable { cursor: pointer; }
+  tr.expanded td.detail { white-space: pre-wrap; overflow: visible; }
+
+  .memory-cat { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 16px 20px; margin-bottom: 14px; }
+  .memory-cat h3 { font-size: 14px; text-transform: capitalize; margin-bottom: 8px; }
+  .memory-cat ul { padding-left: 20px; color: var(--ink-secondary); }
+  .memory-cat li { margin: 4px 0; }
+  .memory-meta { font-size: 13px; color: var(--ink-muted); margin-bottom: 16px; }
+  .memory-meta code { font-family: ui-monospace, monospace; font-size: 12px; }
+
+  .empty { color: var(--ink-muted); padding: 32px 0; text-align: center; }
+  .chain-error {
+    border: 1px solid var(--status-critical); border-radius: 10px;
+    padding: 12px 16px; margin-bottom: 16px; font-size: 14px;
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1><a href="/" style="color:inherit;text-decoration:none">Bailiff Hub</a></h1>
+  <span class="project"><a href="/" style="color:inherit">fleet</a> / <span id="project"></span></span>
+  <span class="badge neutral" id="chain-badge"><span class="dot"></span><span id="chain-text">loading…</span></span>
+  <span class="spacer"></span>
+  <span class="stamp" id="stamp"></span>
+  <a class="refresh" id="evidence-link" title="Download this project's evidence bundle: the stored trail verbatim, chain-verified, with the hub's anchor records">Evidence bundle</a>
+  <button class="refresh" id="refresh">Refresh</button>
+</header>
+
+<div class="tiles" id="tiles"></div>
+
+<div class="memory-meta" id="hub-sync"></div>
+<div class="memory-meta" id="policy"></div>
+
+<nav class="tabs" id="tabs">
+  <button data-panel="team" class="active">Team</button>
+  <button data-panel="violations">Violations</button>
+  <button data-panel="memories">Memories</button>
+  <button data-panel="audit">Audit</button>
+</nav>
+
+<section class="panel active" id="panel-team"></section>
+<section class="panel" id="panel-violations"></section>
+<section class="panel" id="panel-memories"></section>
+<section class="panel" id="panel-audit"></section>
+
+<script>
+"use strict";
+
+const esc = s => String(s ?? "").replace(/[&<>"']/g,
+  c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+
+const when = ts => ts ? new Date(ts).toLocaleString() : "—";
+
+// review results → status roles; every badge pairs the color with its label,
+// so state is never carried by color alone
+const RESULT_STATUS = {
+  clean: "good",
+  violations_blocked: "serious",
+  loop_cap_release: "warning",
+  error: "warning",
+};
+const badge = (status, label) =>
+  `<span class="badge ${status || "neutral"}"><span class="dot"></span>${esc(label)}</span>`;
+
+function tile(value, label) {
+  return `<div class="tile"><div class="value">${esc(value)}</div><div class="label">${esc(label)}</div></div>`;
+}
+
+function renderTiles(s) {
+  const clean = s.team.reduce((n, e) => n + e.reviews_clean, 0);
+  const sessions = s.team.reduce((n, e) => n + e.sessions, 0);
+  const edits = s.team.reduce((n, e) => n + e.edits, 0);
+  document.getElementById("tiles").innerHTML =
+    tile(s.team.length, "engineers") +
+    tile(sessions, "sessions") +
+    tile(edits, "edits recorded") +
+    tile(clean, "clean reviews") +
+    tile(s.violations.length, "violations caught") +
+    tile(s.memory.fact_count, "memory facts");
+}
+
+// egress modes → status roles: enforcing modes are the good state; a config
+// error is critical because that same failure is refusing sessions right now
+const EGRESS_STATUS = { enforce: "good", offline: "good", off: "neutral" };
+
+function renderPolicy(s) {
+  const p = s.endpoint_policy || {};
+  const el = document.getElementById("policy");
+  if (p.config_error) {
+    el.innerHTML = `${badge("critical", "endpoint policy broken")} ${esc(p.config_error)}`;
+    return;
+  }
+  const parts = [
+    badge(EGRESS_STATUS[p.mode] || "neutral", "egress: " + (p.mode || "off")),
+    `judge: ${esc(p.judge_backend || "agent")}`,
+  ];
+  if ((p.allow_hosts || []).length) parts.push(`allow list: ${esc(p.allow_hosts.join(", "))}`);
+  if (p.egress_denials) parts.push(badge("serious", p.egress_denials + " denied dials"));
+  if (p.fips140) parts.push(badge(p.fips140 === "off" ? "neutral" : "good", "FIPS 140-3: " + p.fips140));
+  if (p.config_hash) parts.push(`config: <code>${esc(p.config_hash.slice(0, 16))}…</code>`);
+  el.innerHTML = parts.join(" &nbsp;·&nbsp; ");
+}
+
+const VIOLATION_STATUS = {
+  awaiting_fix: ["serious", "awaiting fix"],
+  fixed: ["good", "fixed"],
+  released_unfixed: ["critical", "released unfixed"],
+  released: ["warning", "released, unverified"],
+};
+
+function renderViolations(s) {
+  const el = document.getElementById("panel-violations");
+  if (!s.violations.length) {
+    el.innerHTML = `<div class="empty">No violations caught yet.</div>`;
+    return;
+  }
+  const rows = s.violations.map(v => {
+    const [status, label] = VIOLATION_STATUS[v.status] || ["neutral", v.status];
+    return `<tr>
+      <td class="num muted">${v.seq}</td>
+      <td class="secondary">${esc(when(v.time))}</td>
+      <td class="secondary">${esc(v.user || "unknown")}</td>
+      <td>${esc(v.file || "—")}</td>
+      <td class="secondary">${esc(v.rule || "—")}</td>
+      <td class="note">${esc(v.note)}</td>
+      <td>${badge(status, label)}</td>
+    </tr>`;
+  }).join("");
+  el.innerHTML = `<div class="table-wrap"><table>
+    <thead><tr><th>#</th><th>Time</th><th>Engineer</th><th>File</th>
+    <th>Convention</th><th>Explanation</th><th>Status</th></tr></thead>
+    <tbody>${rows}</tbody></table></div>
+    <div class="memory-meta">Statuses come from the closing verification the release runs:
+    "fixed" — the closing judge pass no longer flags the file; "released unfixed" — it still does,
+    so the violation is in the engineer's hands; "released, unverified" — the turn ended without a
+    usable closing verdict (older log entries, or the verification pass failed).</div>`;
+}
+
+function renderTeam(s) {
+  const el = document.getElementById("panel-team");
+  if (!s.team.length) {
+    el.innerHTML = `<div class="empty">No supervised sessions recorded yet — run <code>bailiff claude</code> in this project.</div>`;
+    return;
+  }
+  const rows = s.team.map(e => `<tr>
+      <td>${esc(e.user)}</td>
+      <td class="num">${e.sessions}</td>
+      <td class="secondary">${esc((e.agents || []).join(", ") || "—")}</td>
+      <td class="num">${e.edits}</td>
+      <td class="num">${e.reviews_clean}</td>
+      <td class="num">${e.reviews_blocked}</td>
+      <td class="num">${e.reviews_fail_open}</td>
+      <td class="secondary">${esc(when(e.last_session))}</td>
+    </tr>`).join("");
+  el.innerHTML = `<div class="table-wrap"><table>
+    <thead><tr><th>Engineer</th><th>Sessions</th><th>Agents</th><th>Edits</th>
+    <th>Clean</th><th>Blocked</th><th>Fail-open</th><th>Last session</th></tr></thead>
+    <tbody>${rows}</tbody></table></div>`;
+}
+
+// the hub stores the audit trail, not memory content: rule text stays in the
+// repo's memory.json, whose hash every session_start entry records
+function renderMemories(s) {
+  const el = document.getElementById("panel-memories");
+  if (!s.memory.present) {
+    el.innerHTML = `<div class="empty">Memory contents are not replicated to the hub —
+      see the repo's <code>memory.json</code>. Each session_start audit entry records the
+      memory-set hash that was in force.</div>`;
+    return;
+  }
+  const meta = `<div class="memory-meta">
+      embeddings: ${esc(s.memory.embeddings)} &nbsp;·&nbsp;
+      set hash: <code>${esc((s.memory.set_hash || "").slice(0, 16))}…</code>
+    </div>`;
+  const cats = (s.memory.categories || []).map(c => `
+    <div class="memory-cat">
+      <h3>${esc(c.name)} <span class="muted">(${(c.facts || []).length})</span></h3>
+      ${(c.facts || []).length
+        ? `<ul>${c.facts.map(f => `<li>${esc(f)}</li>`).join("")}</ul>`
+        : `<span class="muted">no facts</span>`}
+    </div>`).join("");
+  el.innerHTML = meta + cats;
+}
+
+function renderAudit(s) {
+  const el = document.getElementById("panel-audit");
+  const a = s.audit;
+  let html = "";
+  if (!a.chain_intact) {
+    html += `<div class="chain-error">${badge("critical", "chain broken")} ${esc(a.chain_error)}</div>`;
+  }
+  if (!a.entries.length) {
+    el.innerHTML = html + `<div class="empty">Audit log is empty.</div>`;
+    return;
+  }
+  if (a.total_entries > a.entries.length) {
+    html += `<div class="memory-meta">showing the ${a.entries.length} most recent of ${a.total_entries} entries</div>`;
+  }
+  const rows = a.entries.slice().reverse().map(e => {
+    const who = e.user || e.agent || "";
+    const what = e.file || (e.files || []).join(", ");
+    const rulebook = e.kind === "review" && e.memory_set_hash
+      ? `rulebook ${e.memory_set_hash.slice(0, 16)}…${e.rulebook_stale ? " (embeddings were stale)" : ""}`
+      : "";
+    const detail = [e.detail, e.verdict, rulebook].filter(Boolean).join("\n");
+    const status = e.kind === "review" ? RESULT_STATUS[e.result] : "neutral";
+    const label = e.kind === "review" ? (e.result || "review") : e.kind;
+    return `<tr class="${detail ? "expandable" : ""}" title="${detail ? "click to expand" : ""}">
+      <td class="num muted">${e.seq}</td>
+      <td class="secondary">${esc(when(e.time))}</td>
+      <td>${badge(status, label)}</td>
+      <td class="secondary">${esc(who)}</td>
+      <td class="detail">${esc(what)}</td>
+      <td class="detail">${esc(detail)}</td>
+    </tr>`;
+  }).join("");
+  el.innerHTML = html + `<div class="table-wrap"><table>
+    <thead><tr><th>#</th><th>Time</th><th>Event</th><th>Who</th><th>Files</th><th>Detail</th></tr></thead>
+    <tbody>${rows}</tbody></table></div>`;
+  el.querySelectorAll("tr.expandable").forEach(tr =>
+    tr.addEventListener("click", () => tr.classList.toggle("expanded")));
+}
+
+// the hub-sync banner: how this trail reached the hub, and what the hub can
+// honestly attest about it
+function renderHubSync(s) {
+  const h = s.hub || {};
+  const parts = [
+    h.mode === "metadata"
+      ? badge("warning", "metadata mode: entries redacted, chain anchored but unverified")
+      : badge(s.audit.chain_intact ? "good" : "critical", "full trail, re-verified on read"),
+    `${h.anchors ?? 0} anchored pushes`,
+    `last sync: ${when(h.last_sync)}`,
+  ];
+  if (h.head_hash) parts.push(`chain head: <code>${esc(h.head_hash.slice(0, 16))}…</code>`);
+  document.getElementById("hub-sync").innerHTML = parts.join(" &nbsp;·&nbsp; ");
+}
+
+const slug = new URLSearchParams(location.search).get("slug");
+document.getElementById("evidence-link").href =
+  "/api/v1/project/" + encodeURIComponent(slug) + "/evidence";
+
+async function load() {
+  const res = await fetch("/api/v1/project/" + encodeURIComponent(slug), { cache: "no-store" });
+  if (!res.ok) throw new Error(res.status === 404 ? "unknown project" : "HTTP " + res.status);
+  const s = await res.json();
+  // belt to the server's braces: never let a missing collection kill rendering
+  s.team = s.team || [];
+  s.violations = s.violations || [];
+  s.audit = s.audit || {};
+  s.audit.entries = s.audit.entries || [];
+  s.memory = s.memory || {};
+  document.getElementById("project").textContent = s.project;
+  document.getElementById("stamp").textContent = "as of " + when(s.generated_at);
+  const chainBadge = document.getElementById("chain-badge");
+  chainBadge.className = "badge " + (s.audit.chain_intact ? "good" : "critical");
+  document.getElementById("chain-text").textContent =
+    s.audit.chain_intact ? "audit chain intact" : "audit chain BROKEN";
+  renderTiles(s);
+  renderHubSync(s);
+  renderPolicy(s);
+  renderTeam(s);
+  renderViolations(s);
+  renderMemories(s);
+  renderAudit(s);
+}
+
+document.getElementById("refresh").addEventListener("click", () => loadSafely());
+document.getElementById("tabs").addEventListener("click", e => {
+  const btn = e.target.closest("button");
+  if (!btn) return;
+  document.querySelectorAll("nav.tabs button").forEach(b => b.classList.toggle("active", b === btn));
+  document.querySelectorAll("section.panel").forEach(p =>
+    p.classList.toggle("active", p.id === "panel-" + btn.dataset.panel));
+});
+
+// a failed refresh must be visible, not silently frozen data
+const loadSafely = () => load().catch(err => {
+  document.getElementById("stamp").textContent = "update failed: " + err.message;
+});
+loadSafely();
+setInterval(loadSafely, 15000);
+</script>
+</body>
+</html>

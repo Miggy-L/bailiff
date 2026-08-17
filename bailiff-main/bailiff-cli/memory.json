@@ -1,0 +1,7 @@
+
+{
+    "personal": ["Backend Engineer"],
+    "team": ["auth team", "K&R Style Brackets", "single return statement functions"],
+    "codebase": ["Camel Case naming convention", "Pure functions rather than classes", "try-catch blocks"],
+    "architectural": ["Core business logic must never directly import external frameworks", "Data Oriented Design"]
+}
